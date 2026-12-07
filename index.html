@@ -365,23 +365,31 @@
   function openModal() { document.getElementById("apiModal").classList.add("open"); }
   function closeModal() { document.getElementById("apiModal").classList.remove("open"); }
 
-  function connectWs() {
-    const url = document.getElementById("wsUrlInput").value.trim();
+  function connectWs(savedUrl) {
+    const inputEl = document.getElementById("wsUrlInput");
+    const url = (savedUrl || inputEl.value).trim();
     if (!url) return alert("Please enter your wss:// Render URL");
+    
+    localStorage.setItem("op_ws_url", url);
+    inputEl.value = url;
     if (ws) ws.close();
 
     ws = new WebSocket(url);
     ws.onopen = () => {
       isLive = true;
       const badge = document.getElementById("feedBadge");
-      badge.textContent = "LIVE UPSTOX FEED";
+      badge.textContent = "LIVE UPSTOX (0 ticks)";
       badge.classList.add("live");
       closeModal();
     };
+
+    let tickCount = 0;
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data.feeds) {
+          tickCount++;
+          document.getElementById("feedBadge").textContent = `LIVE UPSTOX (${tickCount} ticks)`;
           Object.keys(data.feeds).forEach(key => {
             if (INSTRUMENTS[key]) {
               const feed = data.feeds[key];
@@ -393,29 +401,36 @@
               }
             }
           });
+          renderTickers();
+          updateChart();
           renderSignals();
         }
       } catch (e) { console.error("WS parse error", e); }
     };
-    ws.onclose = () => { disconnectWs(); };
-    ws.onerror = () => { alert("WebSocket connection failed. Check your Render URL."); disconnectWs(); };
+
+    ws.onclose = () => { disconnectWs(false); };
+    ws.onerror = () => { disconnectWs(false); };
   }
 
-  function disconnectWs() {
+  function disconnectWs(clearStorage = true) {
     if (ws) ws.close();
     ws = null;
     isLive = false;
+    if (clearStorage) localStorage.removeItem("op_ws_url");
     const badge = document.getElementById("feedBadge");
     badge.textContent = "SIMULATED (DEC 7 BASE)";
     badge.classList.remove("live");
     closeModal();
   }
 
-  // Initial Render
+  // Initial Render + Auto-Connect on Refresh
   renderTickers();
   updateChart();
   renderSignals();
   renderPositions();
+
+  const savedWs = localStorage.getItem("op_ws_url");
+  if (savedWs) connectWs(savedWs);
 </script>
 </body>
 </html>
