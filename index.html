@@ -152,6 +152,7 @@
   let isLive = false;
   let wallet = parseFloat(localStorage.getItem("op_wallet")) || 100000;
   let positions = JSON.parse(localStorage.getItem("op_positions") || "[]");
+  let OPTION_CHAIN = {};
 
   // Initialize history
   Object.keys(INSTRUMENTS).forEach(k => {
@@ -251,8 +252,9 @@
       const optType = isBull ? "CE" : "PE";
       const expiry = getNextExpiry(inst.sym);
 
-      const entry = +(inst.hist[0] * 0.0085).toFixed(1);
-      const optLtp = Math.max(0.5, +(inst.ltp * 0.0085).toFixed(1));
+      const realLtp = OPTION_CHAIN[inst.sym]?.[String(strike)]?.[optType];
+  const optLtp = realLtp ? +realLtp.toFixed(1) : +(inst.ltp * 0.0085).toFixed(1);
+  const entry = optLtp;
       const sl = +(entry * 0.75).toFixed(1);
       const target = +(entry * 1.45).toFixed(1);
       const contract = `${inst.sym} ${expiry} ${strike} ${optType}`;
@@ -387,6 +389,13 @@
       ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+
+  // Inside ws.onmessage:
+  if (data.type === "option_chain" && data.data) {
+    OPTION_CHAIN = data.data;
+    renderSignals();
+    return;
+  }
         if (data.feeds) {
           tickCount++;
           document.getElementById("feedBadge").textContent = `LIVE UPSTOX (${tickCount} ticks)`;
