@@ -213,6 +213,33 @@
     chart.update("none");
   }
 
+    function getNextExpiry(sym) {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+
+    if (sym === "NIFTY") {
+      // Next Tuesday (Weekly)
+      const d = new Date(now);
+      const daysUntilTue = (2 - d.getDay() + 7) % 7;
+      d.setDate(d.getDate() + daysUntilTue);
+      return `${String(d.getDate()).padStart(2, "0")} ${months[d.getMonth()]} (W)`;
+    } else {
+      // Last Tuesday of the current month (Monthly)
+      const lastDay = new Date(year, month + 1, 0);
+      const offset = (lastDay.getDay() - 2 + 7) % 7;
+      lastDay.setDate(lastDay.getDate() - offset);
+      if (lastDay < new Date(year, month, now.getDate())) {
+        const nextMonthLast = new Date(year, month + 2, 0);
+        const nextOffset = (nextMonthLast.getDay() - 2 + 7) % 7;
+        nextMonthLast.setDate(nextMonthLast.getDate() - nextOffset);
+        return `${String(nextMonthLast.getDate()).padStart(2, "0")} ${months[nextMonthLast.getMonth()]} (M)`;
+      }
+      return `${String(lastDay.getDate()).padStart(2, "0")} ${months[lastDay.getMonth()]} (M)`;
+    }
+  }
+
   function renderSignals() {
     const list = document.getElementById("signalList");
     list.innerHTML = "";
@@ -223,10 +250,11 @@
       const strike = Math.round(inst.ltp / inst.step) * inst.step;
       const isBull = inst.ltp >= inst.hist[0];
       const optType = isBull ? "CE" : "PE";
+      const expiry = getNextExpiry(inst.sym);
       const entry = +(inst.ltp * 0.0085).toFixed(1);
       const sl = +(entry * 0.75).toFixed(1);
       const target = +(entry * 1.45).toFixed(1);
-      const contract = `${inst.sym} ${strike} ${optType}`;
+      const contract = `${inst.sym} ${expiry} ${strike} ${optType}`;
 
       const card = document.createElement("div");
       card.className = "signal-card";
@@ -246,6 +274,7 @@
       list.appendChild(card);
     });
   }
+      
 
   function paperBuy(contract, entry, lot) {
     const cost = entry * lot;
