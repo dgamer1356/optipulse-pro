@@ -384,23 +384,37 @@
     };
 
     let tickCount = 0;
-    ws.onmessage = (event) => {
+      ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data.feeds) {
           tickCount++;
           document.getElementById("feedBadge").textContent = `LIVE UPSTOX (${tickCount} ticks)`;
+          
           Object.keys(data.feeds).forEach(key => {
-            if (INSTRUMENTS[key]) {
-              const feed = data.feeds[key];
-              const ltp = feed?.ff?.marketFF?.ltpc?.ltp || feed?.ff?.indexFF?.ltpc?.ltp || feed?.ltpc?.ltp;
-              if (ltp) {
-                INSTRUMENTS[key].ltp = +ltp;
-                INSTRUMENTS[key].hist.push(+ltp);
-                if (INSTRUMENTS[key].hist.length > 20) INSTRUMENTS[key].hist.shift();
+            const feed = data.feeds[key];
+            // Supports Upstox V3 (fullFeed), V2 (ff), and LTPC-only modes
+            const ltp =
+              feed?.fullFeed?.marketFF?.ltpc?.ltp ||
+              feed?.fullFeed?.indexFF?.ltpc?.ltp ||
+              feed?.ff?.marketFF?.ltpc?.ltp ||
+              feed?.ff?.indexFF?.ltpc?.ltp ||
+              feed?.ltpc?.ltp;
+
+            if (ltp) {
+              // Match exact key, or fallback to case-insensitive match
+              const matchedKey = INSTRUMENTS[key]
+                ? key
+                : Object.keys(INSTRUMENTS).find(k => k.toLowerCase() === key.toLowerCase());
+
+              if (matchedKey) {
+                INSTRUMENTS[matchedKey].ltp = +ltp;
+                INSTRUMENTS[matchedKey].hist.push(+ltp);
+                if (INSTRUMENTS[matchedKey].hist.length > 20) INSTRUMENTS[matchedKey].hist.shift();
               }
             }
           });
+
           renderTickers();
           updateChart();
           renderSignals();
