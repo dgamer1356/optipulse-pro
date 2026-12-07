@@ -428,9 +428,10 @@
   updateChart();
   renderSignals();
   renderPositions();
+const DEFAULT_WS = "wss://upstox-bridge.onrender.com";
+const savedWs = localStorage.getItem("op_ws_url") || DEFAULT_WS;
+connectWs(savedWs);
 
-  const savedWs = localStorage.getItem("op_ws_url");
-  if (savedWs) connectWs(savedWs);
 </script>
 </body>
 </html>
