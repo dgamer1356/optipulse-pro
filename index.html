@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OptiPulse Pro — Live NSE Options & Paper Trading</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 14px; line-height: 1.4; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+    .brand { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 0.72rem; padding: 4px 8px; border-radius: 999px; font-weight: 600; background: #1e293b; color: var(--amber); }
+    .badge.live { background: rgba(16, 185, 129, 0.15); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.4); }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { background: var(--blue); color: #fff; border: none; padding: 7px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #1e293b; color: var(--text); }
+    button.danger { background: var(--red); }
+    button.success { background: var(--green); }
+    .ticker-bar { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 14px; }
+    .ticker-item { min-width: 135px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+    .ticker-item.active { border-color: var(--blue); }
+    .ticker-sym { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    .ticker-ltp { font-size: 1rem; font-weight: 700; margin-top: 2px; }
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px) { .grid { grid-template-columns: 1.3fr 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .card-title { font-size: 1rem; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab { background: #1e293b; color: var(--muted); padding: 6px 12px; border-radius: 6px; font-size: 0.82rem; cursor: pointer; border: none; }
+    .tab.active { background: var(--blue); color: #fff; }
+    .signal-list { display: grid; gap: 10px; }
+    .signal-card { background: #0f1523; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .signal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .signal-name { font-weight: 700; font-size: 0.95rem; }
+    .signal-meta { font-size: 0.78rem; color: var(--muted); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+    .wallet-bar { display: flex; justify-content: space-between; font-size: 0.88rem; background: #0f1523; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; width: 100%; max-width: 420px; }
+    input, select { width: 100%; padding: 9px; margin: 8px 0 12px; background: #0b0f19; border: 1px solid var(--border); color: var(--text); border-radius: 6px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    ⚡ OptiPulse Pro
+    <span id="feedBadge" class="badge">SIMULATED (DEC 7 BASE)</span>
+  </div>
+  <div class="controls">
+    <button class="secondary" onclick="openModal()">🔌 API Feed</button>
+    <button class="secondary" onclick="resetWallet()">↺ Reset ₹1L</button>
+  </div>
+</header>
+
+<div class="ticker-bar" id="tickerBar"></div>
+
+<div class="grid">
+  <div>
+    <div class="card" style="margin-bottom: 14px;">
+      <div class="card-title">
+        <span id="chartTitle">NIFTY 50 — Intraday Price & EMA</span>
+        <span id="chartLtp" style="font-size:0.95rem;"></span>
+      </div>
+      <canvas id="priceChart" height="150"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Active Option Signals</div>
+      <div class="tabs">
+        <button class="tab active" onclick="setFilter('ALL', this)">All</button>
+        <button class="tab" onclick="setFilter('INDEX', this)">Index Options</button>
+        <button class="tab" onclick="setFilter('STOCK', this)">Stock Options</button>
+      </div>
+      <div class="signal-list" id="signalList"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-title">Paper Trading Terminal</div>
+      <div class="wallet-bar">
+        <div>Capital: <strong id="walletBal">₹1,00,000</strong></div>
+        <div>Open P&L: <strong id="openPnl">₹0</strong></div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Contract</th>
+              <th>Entry</th>
+              <th>LTP</th>
+              <th>P&L</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="positionsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="apiModal">
+  <div class="modal">
+    <h3 style="margin-bottom:8px;">Connect Upstox Bridge (WebSocket)</h3>
+    <p style="font-size:0.82rem; color:var(--muted); margin-bottom:10px;">
+      Paste your Render WebSocket URL (e.g., <code>wss://upstox-bridge-xxxx.onrender.com</code>)
+    </p>
+    <input type="text" id="wsUrlInput" placeholder="wss://your-app.onrender.com" />
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="secondary" onclick="closeModal()">Cancel</button>
+      <button class="danger" onclick="disconnectWs()">Disconnect</button>
+      <button onclick="connectWs()">Connect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Dec 7, 2026 Base Prices & Lot Sizes
+  const INSTRUMENTS = {
+    "NSE_INDEX|Nifty 50":       { sym: "NIFTY",      type: "INDEX", ltp: 25749.00, step: 50, lot: 75,  hist: [] },
+    "NSE_INDEX|Nifty Bank":     { sym: "BANKNIFTY",  type: "INDEX", ltp: 53420.00, step: 100, lot: 30, hist: [] },
+    "NSE_INDEX|Nifty Fin Service": { sym: "FINNIFTY", type: "INDEX", ltp: 24810.00, step: 50, lot: 65,  hist: [] },
+    "NSE_EQ|INE009A01021":      { sym: "INFY",       type: "STOCK", ltp: 1211.00,  step: 20, lot: 400, hist: [] },
+    "NSE_EQ|INE154A01025":      { sym: "ITC",        type: "STOCK", ltp: 308.50,   step: 5,  lot: 1725, hist: [] },
+    "NSE_EQ|INE040A01034":      { sym: "HDFCBANK",   type: "STOCK", ltp: 1765.00,  step: 20, lot: 550, hist: [] },
+    "NSE_EQ|INE467B01029":      { sym: "TCS",        type: "STOCK", ltp: 2620.00,  step: 50, lot: 175, hist: [] },
+    "NSE_EQ|INE090A01021":      { sym: "ICICIBANK",  type: "STOCK", ltp: 1315.00,  step: 20, lot: 700, hist: [] }
+  };
+
+  let activeKey = "NSE_INDEX|Nifty 50";
+  let currentFilter = "ALL";
+  let ws = null;
+  let isLive = false;
+  let wallet = parseFloat(localStorage.getItem("op_wallet")) || 100000;
+  let positions = JSON.parse(localStorage.getItem("op_positions") || "[]");
+
+  // Initialize history
+  Object.keys(INSTRUMENTS).forEach(k => {
+    const base = INSTRUMENTS[k].ltp;
+    for (let i = 0; i < 20; i++) {
+      INSTRUMENTS[k].hist.push(+(base + (Math.random() - 0.5) * (base * 0.003)).toFixed(2));
+    }
+  });
+
+  // Chart.js Setup
+  const ctx = document.getElementById("priceChart").getContext("2d");
+  const chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: Array.from({length: 20}, (_, i) => i + 1),
+      datasets: [{
+        label: "LTP",
+        data: INSTRUMENTS[activeKey].hist,
+        borderColor: "#3b82f6",
+        backgroundColor: "rgba(59, 130, 246, 0.1)",
+        fill: true,
+        tension: 0.3,
+        pointRadius: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { grid: { color: "#1e293b" }, ticks: { color: "#94a3b8" } }
+      }
+    }
+  });
+
+  function renderTickers() {
+    const bar = document.getElementById("tickerBar");
+    bar.innerHTML = "";
+    Object.keys(INSTRUMENTS).forEach(k => {
+      const item = INSTRUMENTS[k];
+      const prev = item.hist[item.hist.length - 2] || item.ltp;
+      const diff = item.ltp - prev;
+      const div = document.createElement("div");
+      div.className = `ticker-item ${k === activeKey ? "active" : ""}`;
+      div.onclick = () => { activeKey = k; updateChart(); renderTickers(); };
+      div.innerHTML = `
+        <div class="ticker-sym">${item.sym}</div>
+        <div class="ticker-ltp ${diff >= 0 ? "up" : "down"}">₹${item.ltp.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+      `;
+      bar.appendChild(div);
+    });
+  }
+
+  function updateChart() {
+    const inst = INSTRUMENTS[activeKey];
+    document.getElementById("chartTitle").textContent = `${inst.sym} — Intraday Price`;
+    document.getElementById("chartLtp").textContent = `₹${inst.ltp.toFixed(2)}`;
+    chart.data.datasets[0].data = inst.hist;
+    chart.update("none");
+  }
+
+  function renderSignals() {
+    const list = document.getElementById("signalList");
+    list.innerHTML = "";
+    Object.keys(INSTRUMENTS).forEach(k => {
+      const inst = INSTRUMENTS[k];
+      if (currentFilter !== "ALL" && inst.type !== currentFilter) return;
+
+      const strike = Math.round(inst.ltp / inst.step) * inst.step;
+      const isBull = inst.ltp >= inst.hist[0];
+      const optType = isBull ? "CE" : "PE";
+      const entry = +(inst.ltp * 0.0085).toFixed(1);
+      const sl = +(entry * 0.75).toFixed(1);
+      const target = +(entry * 1.45).toFixed(1);
+      const contract = `${inst.sym} ${strike} ${optType}`;
+
+      const card = document.createElement("div");
+      card.className = "signal-card";
+      card.innerHTML = `
+        <div class="signal-top">
+          <span class="signal-name">${contract}</span>
+          <span class="badge" style="color:${isBull ? 'var(--green)' : 'var(--red)'}">${isBull ? 'BUY CALL' : 'BUY PUT'}</span>
+        </div>
+        <div style="font-size:0.75rem; color:var(--muted);">Lot Size: ${inst.lot} | Outlay: ₹${Math.round(entry * inst.lot).toLocaleString("en-IN")}</div>
+        <div class="signal-meta">
+          <div>Entry: <strong>₹${entry}</strong></div>
+          <div>SL: <strong class="down">₹${sl}</strong></div>
+          <div>Target: <strong class="up">₹${target}</strong></div>
+        </div>
+        <button class="success" style="width:100%;" onclick="paperBuy('${contract}', ${entry}, ${inst.lot})">Paper Buy 1 Lot</button>
+      `;
+      list.appendChild(card);
+    });
+  }
+
+  function paperBuy(contract, entry, lot) {
+    const cost = entry * lot;
+    if (wallet < cost) { alert("Insufficient Paper Capital!"); return; }
+    wallet -= cost;
+    positions.push({ id: Date.now(), contract, entry, ltp: entry, lot });
+    saveState();
+    renderPositions();
+  }
+
+  function closePos(id) {
+    const idx = positions.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    const pos = positions[idx];
+    wallet += pos.ltp * pos.lot;
+    positions.splice(idx, 1);
+    saveState();
+    renderPositions();
+  }
+
+  function renderPositions() {
+    const tbody = document.getElementById("positionsBody");
+    tbody.innerHTML = "";
+    let totalOpenPnl = 0;
+
+    positions.forEach(p => {
+      const pnl = (p.ltp - p.entry) * p.lot;
+      totalOpenPnl += pnl;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${p.contract}</strong><br><span style="font-size:0.72rem;color:var(--muted)">Qty: ${p.lot}</span></td>
+        <td>₹${p.entry.toFixed(1)}</td>
+        <td>₹${p.ltp.toFixed(1)}</td>
+        <td class="${pnl >= 0 ? 'up' : 'down'}">₹${Math.round(pnl).toLocaleString("en-IN")}</td>
+        <td><button class="danger" style="padding:4px 8px;font-size:0.75rem;" onclick="closePos(${p.id})">Exit</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById("walletBal").textContent = `₹${Math.round(wallet).toLocaleString("en-IN")}`;
+    const pnlEl = document.getElementById("openPnl");
+    pnlEl.textContent = `₹${Math.round(totalOpenPnl).toLocaleString("en-IN")}`;
+    pnlEl.className = totalOpenPnl >= 0 ? "up" : "down";
+  }
+
+  function saveState() {
+    localStorage.setItem("op_wallet", wallet);
+    localStorage.setItem("op_positions", JSON.stringify(positions));
+  }
+
+  function resetWallet() {
+    wallet = 100000;
+    positions = [];
+    saveState();
+    renderPositions();
+  }
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    btn.classList.add("active");
+    renderSignals();
+  }
+
+  // Simulated Tick Loop (runs only when not connected to live Upstox WebSocket)
+  setInterval(() => {
+    if (!isLive) {
+      Object.keys(INSTRUMENTS).forEach(k => {
+        const inst = INSTRUMENTS[k];
+        const move = (Math.random() - 0.49) * (inst.ltp * 0.0008);
+        inst.ltp = +(inst.ltp + move).toFixed(2);
+        inst.hist.push(inst.ltp);
+        if (inst.hist.length > 20) inst.hist.shift();
+      });
+    }
+    // Update open paper positions slightly
+    positions.forEach(p => {
+      p.ltp = Math.max(0.5, +(p.ltp + (Math.random() - 0.48) * 1.2).toFixed(1));
+    });
+    renderTickers();
+    updateChart();
+    renderPositions();
+  }, 1500);
+
+  // WebSocket Modal & Upstox Parser
+  function openModal() { document.getElementById("apiModal").classList.add("open"); }
+  function closeModal() { document.getElementById("apiModal").classList.remove("open"); }
+
+  function connectWs() {
+    const url = document.getElementById("wsUrlInput").value.trim();
+    if (!url) return alert("Please enter your wss:// Render URL");
+    if (ws) ws.close();
+
+    ws = new WebSocket(url);
+    ws.onopen = () => {
+      isLive = true;
+      const badge = document.getElementById("feedBadge");
+      badge.textContent = "LIVE UPSTOX FEED";
+      badge.classList.add("live");
+      closeModal();
+    };
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.feeds) {
+          Object.keys(data.feeds).forEach(key => {
+            if (INSTRUMENTS[key]) {
+              const feed = data.feeds[key];
+              const ltp = feed?.ff?.marketFF?.ltpc?.ltp || feed?.ff?.indexFF?.ltpc?.ltp || feed?.ltpc?.ltp;
+              if (ltp) {
+                INSTRUMENTS[key].ltp = +ltp;
+                INSTRUMENTS[key].hist.push(+ltp);
+                if (INSTRUMENTS[key].hist.length > 20) INSTRUMENTS[key].hist.shift();
+              }
+            }
+          });
+          renderSignals();
+        }
+      } catch (e) { console.error("WS parse error", e); }
+    };
+    ws.onclose = () => { disconnectWs(); };
+    ws.onerror = () => { alert("WebSocket connection failed. Check your Render URL."); disconnectWs(); };
+  }
+
+  function disconnectWs() {
+    if (ws) ws.close();
+    ws = null;
+    isLive = false;
+    const badge = document.getElementById("feedBadge");
+    badge.textContent = "SIMULATED (DEC 7 BASE)";
+    badge.classList.remove("live");
+    closeModal();
+  }
+
+  // Initial Render
+  renderTickers();
+  updateChart();
+  renderSignals();
+  renderPositions();
+</script>
+</body>
+</html>
