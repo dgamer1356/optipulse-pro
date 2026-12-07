@@ -46,7 +46,7 @@
     .signal-card { background: #0f1523; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
     .signal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .signal-name { font-weight: 700; font-size: 0.95rem; }
-    .signal-meta { font-size: 0.78rem; color: var(--muted); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+    .signal-meta { font-size: 0.78rem; color: var(--muted); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
     .wallet-bar { display: flex; justify-content: space-between; font-size: 0.88rem; background: #0f1523; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid var(--border); }
     table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
@@ -239,7 +239,6 @@
       return `${String(lastDay.getDate()).padStart(2, "0")} ${months[lastDay.getMonth()]} (M)`;
     }
   }
-
   function renderSignals() {
     const list = document.getElementById("signalList");
     list.innerHTML = "";
@@ -251,7 +250,9 @@
       const isBull = inst.ltp >= inst.hist[0];
       const optType = isBull ? "CE" : "PE";
       const expiry = getNextExpiry(inst.sym);
-      const entry = +(inst.ltp * 0.0085).toFixed(1);
+
+      const entry = +(inst.hist[0] * 0.0085).toFixed(1);
+      const optLtp = Math.max(0.5, +(inst.ltp * 0.0085).toFixed(1));
       const sl = +(entry * 0.75).toFixed(1);
       const target = +(entry * 1.45).toFixed(1);
       const contract = `${inst.sym} ${expiry} ${strike} ${optType}`;
@@ -263,13 +264,14 @@
           <span class="signal-name">${contract}</span>
           <span class="badge" style="color:${isBull ? 'var(--green)' : 'var(--red)'}">${isBull ? 'BUY CALL' : 'BUY PUT'}</span>
         </div>
-        <div style="font-size:0.75rem; color:var(--muted);">Lot Size: ${inst.lot} | Outlay: ₹${Math.round(entry * inst.lot).toLocaleString("en-IN")}</div>
+        <div style="font-size:0.75rem; color:var(--muted);">Lot Size: ${inst.lot} | Outlay: ₹${Math.round(optLtp * inst.lot).toLocaleString("en-IN")}</div>
         <div class="signal-meta">
+          <div>Current: <strong class="${optLtp >= entry ? 'up' : 'down'}">₹${optLtp}</strong></div>
           <div>Entry: <strong>₹${entry}</strong></div>
           <div>SL: <strong class="down">₹${sl}</strong></div>
           <div>Target: <strong class="up">₹${target}</strong></div>
         </div>
-        <button class="success" style="width:100%;" onclick="paperBuy('${contract}', ${entry}, ${inst.lot})">Paper Buy 1 Lot</button>
+        <button class="success" style="width:100%;" onclick="paperBuy('${contract}', ${optLtp}, ${inst.lot})">Paper Buy 1 Lot</button>
       `;
       list.appendChild(card);
     });
